@@ -56,7 +56,18 @@ Known cost: the test voice is unnaturally steady in pitch, and with no feedback 
 
 **Experimental:** the `experimental-afc` branch has an adaptive feedback canceller with a frequency shifter. It isn't in the plugin: in the simulation it was inconsistent with voice input and a moving mic, and it cost 2–3 dB of voice.
 
-## Getting it on an iPad
+## Web app (no computer or Apple account needed)
+
+`Web/site` is FeedBust as a web app: the same C++ engine (notches and AI Clean) compiled to WebAssembly and run in the browser's audio thread. Open it in Safari on the iPad, tap Share, then **Add to Home Screen**. It then opens full screen like an app and works offline.
+
+- It needs to be served over HTTPS (any static host, such as GitHub Pages, Netlify or Cloudflare Pages). Microphone access doesn't work from a plain file.
+- The mic is opened with Safari's echo cancellation, noise suppression and auto gain turned **off**.
+- Use an audio interface (or headphones). Pick the input from the menu.
+- **Measure latency** plays five clicks and times the round trip. Safari adds its own buffering on top of FeedBust's 2.7 ms, typically somewhere around 10–40 ms in total depending on the device and interface. That's fine for FOH, but marginal for in-ear monitors.
+- It's a standalone app, not a plugin: it can't load inside AUM.
+- Rebuild the engine with `Web/build-wasm.sh` (needs Emscripten). `node Web/test/node-test.mjs` checks it catches feedback tones and reports the right delay. CI does both and uploads `FeedBust-web-app`.
+
+## Getting it on an iPad (native app/plugin)
 
 The **Build** GitHub Action produces `FeedBust-iPad-unsigned-ipa` on every push (Actions tab → latest run → Artifacts).
 iOS only installs signed apps, so sign it with your own Apple ID:

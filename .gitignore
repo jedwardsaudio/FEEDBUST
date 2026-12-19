@@ -2,3 +2,4 @@ build*/
 external/JUCE/
 *.ipa
 .DS_Store
+build-wasm/

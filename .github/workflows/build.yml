@@ -89,3 +89,18 @@ jobs:
           path: |
             build-win/FeedBust_artefacts/Release/VST3/
             build-win/FeedBust_artefacts/Release/Standalone/
+
+  web:
+    name: Web app (WebAssembly)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Build feedbust.wasm
+        run: bash Web/build-wasm.sh
+      - name: Test the engine (notches + latency)
+        run: node Web/test/node-test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FeedBust-web-app
+          path: Web/site
