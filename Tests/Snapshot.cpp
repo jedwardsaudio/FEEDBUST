@@ -7,6 +7,7 @@ int main (int argc, char** argv)
     FeedBustProcessor p;
     p.setPlayConfigDetails (2, 2, 48000, 256);
     p.prepareToPlay (48000, 256);
+    p.apvts.getParameter ("ai")->setValueNotifyingHost (1.0f);
     juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m; juce::Random r;
     double ph[3] {};
     const double fr[3] { 1187, 2640, 392 };

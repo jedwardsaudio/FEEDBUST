@@ -1,0 +1,8 @@
+Speech + noise at 5 dB SNR, 28.6 s, 19 word onsets
+
+mode        delay  noise removed   speech quality   word starts kept
+Studio    30.0 ms        36.6 dB      11.8 dB (+6.8)           -2.5 dB
+Live       2.7 ms        22.0 dB       9.1 dB (+4.1)           -2.8 dB
+
+noise removed: level drop in the gaps between words. speech quality: clean-speech-to-error ratio (input 5.0 dB).
+word starts kept: output vs clean energy in each word's first 30 ms (0 dB = fully kept).

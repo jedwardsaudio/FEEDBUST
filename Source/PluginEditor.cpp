@@ -126,7 +126,7 @@ FeedBustEditor::FeedBustEditor (FeedBustProcessor& p) : AudioProcessorEditor (p)
     aClean = std::make_unique<SA> (p.apvts, "clean", clean);
     aOut = std::make_unique<SA> (p.apvts, "output", output);
     strength.setDoubleClickReturnValue (true, 1.0); clean.setDoubleClickReturnValue (true, 1.0); output.setDoubleClickReturnValue (true, 0.0);
-    for (auto* b : { &aiBtn, &bypassBtn, &clearBtn })
+    for (auto* b : { &aiBtn, &modeBtn, &bypassBtn, &clearBtn })
     {
         addAndMakeVisible (b);
         b->setColour (TextButton::buttonColourId, Colours::white.withAlpha (0.07f));
@@ -134,9 +134,12 @@ FeedBustEditor::FeedBustEditor (FeedBustProcessor& p) : AudioProcessorEditor (p)
         b->setColour (TextButton::textColourOffId, fb::ink);
         b->setColour (TextButton::textColourOnId, Colours::white);
     }
-    aiBtn.setClickingTogglesState (true); bypassBtn.setClickingTogglesState (true);
+    aiBtn.setClickingTogglesState (true); bypassBtn.setClickingTogglesState (true); modeBtn.setClickingTogglesState (true);
+    modeBtn.setTooltip ("Live: 2.7 ms delay, for wedges and in-ears. Studio: 30 ms, strongest cleaning.");
     aAi = std::make_unique<BA> (p.apvts, "ai", aiBtn);
     aBypass = std::make_unique<BA> (p.apvts, "bypass", bypassBtn);
+    aStudio = std::make_unique<BA> (p.apvts, "studio", modeBtn);
+    modeBtn.setColour (TextButton::buttonOnColourId, Colour (0xff8a4bd6));
     clearBtn.onClick = [this] { proc.suppressor.requestClear(); };
     for (auto* l : { &status, &howl })
     {
@@ -158,7 +161,10 @@ void FeedBustEditor::timerCallback()
     int active = 0;
     { const SpinLock::ScopedLockType l (s.uiLock); for (float g : s.uiGain) active += g < -0.5f; }
     String t = String (active) + (active == 1 ? " notch" : " notches") + " active  ·  " + String (s.caught.load()) + " rings caught";
-    if (aiBtn.getToggleState()) t << (proc.aiAvailable ? "  ·  AI clean +30 ms" : "  ·  AI clean needs 48 kHz");
+    const bool studio = modeBtn.getToggleState();
+    modeBtn.setButtonText (studio ? "Studio 30 ms" : "Live 2.7 ms");
+    modeBtn.setEnabled (aiBtn.getToggleState());
+    if (aiBtn.getToggleState()) t << (proc.aiAvailable ? (studio ? "  ·  AI clean +30 ms" : "  ·  AI clean +2.7 ms") : "  ·  AI clean needs 48 kHz");
     status.setText (t, dontSendNotification);
     const bool ring = s.ringing.load();
     howl.setText (ring ? "Ringing!" : "No feedback", dontSendNotification);
@@ -192,6 +198,7 @@ void FeedBustEditor::resized()
     top.removeFromLeft (130);
     clearBtn.setBounds (top.removeFromRight (130).reduced (3));
     bypassBtn.setBounds (top.removeFromRight (90).reduced (3));
+    modeBtn.setBounds (top.removeFromRight (120).reduced (3));
     aiBtn.setBounds (top.removeFromRight (100).reduced (3));
     r.removeFromTop (6);
     auto spec = r.removeFromTop ((int) (r.getHeight() * 0.42f));

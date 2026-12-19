@@ -86,6 +86,11 @@ RNNOISE_EXPORT DenoiseState *rnnoise_create(RNNModel *model);
  */
 RNNOISE_EXPORT void rnnoise_destroy(DenoiseState *st);
 
+/* FeedBust additions: expose the per-band suppression gains for low-latency use. */
+RNNOISE_EXPORT int rnnoise_get_num_bands(void);
+RNNOISE_EXPORT void rnnoise_get_band_edges_hz(float *edges); /* num_bands + 2 values */
+RNNOISE_EXPORT void rnnoise_get_gains(DenoiseState *st, float *g);
+
 /**
  * Denoise a frame of samples
  *

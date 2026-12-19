@@ -113,13 +113,13 @@ int main()
     juce::AudioBuffer<float> in (1, N), out (1, N);
     for (int i = 0; i < N; ++i) in.setSample (0, i, v.next());
     out.makeCopyOf (in);
-    for (int i = 0; i < N; i += 256) { juce::AudioBuffer<float> b (out.getArrayOfWritePointers(), 1, i, juce::jmin (256, N - i)); nc.process (b, 1.0f); }
+    for (int i = 0; i < N; i += 256) { juce::AudioBuffer<float> b (out.getArrayOfWritePointers(), 1, i, juce::jmin (256, N - i)); nc.process (b, 1.0f, NeuralCleaner::Mode::studio); }
     int bestLag = 0; double bestC = -1;
     for (int lag = 0; lag < 2000; ++lag)
     {
         double s = 0; for (int i = (int) fs; i < N - 2000; ++i) s += (double) in.getSample (0, i) * out.getSample (0, i + lag);
         if (s > bestC) { bestC = s; bestLag = lag; }
     }
-    std::printf ("Neural stage measured delay: %d samples (%.1f ms), declared %d\n", bestLag, bestLag / 48.0, NeuralCleaner::latencySamples);
+    std::printf ("Neural stage (Studio) measured delay: %d samples (%.1f ms), declared %d\n", bestLag, bestLag / 48.0, NeuralCleaner::studioLatency);
     return 0;
 }

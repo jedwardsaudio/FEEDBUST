@@ -52,12 +52,12 @@ private:
     FeedBustProcessor& proc;
     fb::SpectrumView spectrum;
     fb::BoobKnob strength { 2 }, clean { 1 }, output { 1 };
-    juce::TextButton aiBtn { "AI Clean" }, bypassBtn { "Bypass" }, clearBtn { "Clear notches" };
+    juce::TextButton aiBtn { "AI Clean" }, modeBtn { "Live" }, bypassBtn { "Bypass" }, clearBtn { "Clear notches" };
     juce::Label status, howl;
     using SA = juce::AudioProcessorValueTreeState::SliderAttachment;
     using BA = juce::AudioProcessorValueTreeState::ButtonAttachment;
     std::unique_ptr<SA> aStrength, aClean, aOut;
-    std::unique_ptr<BA> aAi, aBypass;
+    std::unique_ptr<BA> aAi, aBypass, aStudio;
     juce::Rectangle<int> labelArea[3];
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FeedBustEditor)
 };

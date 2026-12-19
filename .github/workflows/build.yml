@@ -11,14 +11,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev espeak-ng
       - name: Build and run LoopTest
         run: |
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build --target LoopTest
           ./build/LoopTest_artefacts/Release/LoopTest | tee loop-test.txt
+      - name: AI Clean test (Live vs Studio)
+        run: |
+          cmake --build build --target CleanTest CpuTest
+          espeak-ng -v en-us -s 150 -w s1.wav "Check one two. Welcome everybody, thanks for coming out tonight. Please find your seats, the show starts in five minutes. Testing, testing, can the back row hear me? Okay, let's get started."
+          espeak-ng -v en-gb+f3 -s 165 -w s2.wav "Good evening. Sound check for the lead vocal. Sibilance, plosives, the quick brown fox jumps over the lazy dog. Pop the hood, pick the peach, sit still, see the sea."
+          ./build/CleanTest_artefacts/Release/CleanTest clean-audio s1.wav s2.wav | tee clean-test.txt
+          ./build/CpuTest_artefacts/Release/CpuTest | tee -a clean-test.txt
       - uses: actions/upload-artifact@v4
-        with: { name: loop-test-results, path: loop-test.txt }
+        with:
+          name: test-results-and-audio
+          path: |
+            loop-test.txt
+            clean-test.txt
+            clean-audio/
 
   ipad:
     name: iPad app + AUv3 (unsigned .ipa)

@@ -34,8 +34,9 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
-    std::atomic<float>* pStrength, * pClean, * pOut, * pAi, * pBypass;
+    std::atomic<float>* pStrength, * pClean, * pOut, * pAi, * pBypass, * pStudio;
     juce::SmoothedValue<float> outGain;
-    bool aiWasOn = false;
+    bool aiWasOn = false, studioWas = false;
+    int currentLatency() const { return aiWasOn ? NeuralCleaner::latencyFor (studioWas ? NeuralCleaner::Mode::studio : NeuralCleaner::Mode::live) : 0; }
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FeedBustProcessor)
 };

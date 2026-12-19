@@ -79,6 +79,7 @@ struct DenoiseState {
   int last_period;
   float mem_hp_x[2];
   float lastg[NB_BANDS];
+  float outg[NB_BANDS]; /* FeedBust: last applied band gains */
   RNNState rnn;
   kiss_fft_cpx delayed_X[FREQ_SIZE];
   kiss_fft_cpx delayed_P[FREQ_SIZE];
@@ -454,6 +455,11 @@ void rnn_pitch_filter(kiss_fft_cpx *X, const kiss_fft_cpx *P, const float *Ex, c
   }
 }
 
+/* FeedBust addition: band gains (NB_BANDS, edges in eband20ms * 50 Hz) from the last frame. */
+int rnnoise_get_num_bands(void) { return NB_BANDS; }
+void rnnoise_get_band_edges_hz(float *edges) { int i; for (i=0;i<NB_BANDS+2;i++) edges[i] = 50.f*eband20ms[i]; }
+void rnnoise_get_gains(DenoiseState *st, float *g) { RNN_COPY(g, st->outg, NB_BANDS); }
+
 float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
   int i;
   kiss_fft_cpx X[FREQ_SIZE];
@@ -485,6 +491,7 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
          Avoids leaking noise when energy increases (e.g. transient noise). */
       st->lastg[i] = MIN16(1.f, g[i]*(st->delayed_Ex[i]+1e-3)/(Ex[i]+1e-3));
     }
+    RNN_COPY(st->outg, g, NB_BANDS);
     interp_band_gain(gf, g);
 #if 1
     for (i=0;i<FREQ_SIZE;i++) {

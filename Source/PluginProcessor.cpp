@@ -10,7 +10,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout FeedBustProcessor::layout()
              std::make_unique<AudioParameterBool>  (ParameterID { "ai", 1 }, "AI Clean", false),
              std::make_unique<AudioParameterFloat> (ParameterID { "clean", 1 }, "Clean", NormalisableRange<float> (0, 1), 1.0f, pct),
              std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output", NormalisableRange<float> (-24, 12, 0.1f), 0.0f, db),
-             std::make_unique<AudioParameterBool>  (ParameterID { "bypass", 1 }, "Bypass", false) };
+             std::make_unique<AudioParameterBool>  (ParameterID { "bypass", 1 }, "Bypass", false),
+             std::make_unique<AudioParameterBool>  (ParameterID { "studio", 1 }, "AI Studio mode", false,
+                 AudioParameterBoolAttributes().withStringFromValueFunction ([] (bool b, int) { return b ? String ("Studio (30 ms)") : String ("Live (2.7 ms)"); })) };
 }
 
 FeedBustProcessor::FeedBustProcessor()
@@ -23,6 +25,7 @@ FeedBustProcessor::FeedBustProcessor()
     pOut = apvts.getRawParameterValue ("output");
     pAi = apvts.getRawParameterValue ("ai");
     pBypass = apvts.getRawParameterValue ("bypass");
+    pStudio = apvts.getRawParameterValue ("studio");
 }
 
 bool FeedBustProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -40,7 +43,8 @@ void FeedBustProcessor::prepareToPlay (double sr, int)
     outGain.reset (sr, 0.03);
     outGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (pOut->load()));
     aiWasOn = pAi->load() > 0.5f && aiAvailable;
-    setLatencySamples (aiWasOn ? NeuralCleaner::latencySamples : 0);
+    studioWas = pStudio->load() > 0.5f;
+    setLatencySamples (currentLatency());
 }
 
 void FeedBustProcessor::processBlock (juce::AudioBuffer<float>& buf, juce::MidiBuffer&)
@@ -52,9 +56,14 @@ void FeedBustProcessor::processBlock (juce::AudioBuffer<float>& buf, juce::MidiB
     suppressor.setStrength (pStrength->load());
     suppressor.process (buf, bypass);
 
-    const bool aiOn = pAi->load() > 0.5f && aiAvailable;
-    if (aiOn != aiWasOn) { aiWasOn = aiOn; setLatencySamples (aiOn ? NeuralCleaner::latencySamples : 0); }
-    if (aiOn) cleaner.process (buf, bypass ? 0.0f : pClean->load());
+    const bool aiOn = pAi->load() > 0.5f && aiAvailable, studio = pStudio->load() > 0.5f;
+    if (aiOn != aiWasOn || studio != studioWas)
+    {
+        if (studio != studioWas) cleaner.reset();
+        aiWasOn = aiOn; studioWas = studio;
+        setLatencySamples (currentLatency());
+    }
+    if (aiOn) cleaner.process (buf, bypass ? 0.0f : pClean->load(), studio ? NeuralCleaner::Mode::studio : NeuralCleaner::Mode::live);
 
     outGain.setTargetValue (bypass ? 1.0f : juce::Decibels::decibelsToGain (pOut->load()));
     if (outGain.isSmoothing() || std::abs (outGain.getTargetValue() - 1.0f) > 1e-6f)
