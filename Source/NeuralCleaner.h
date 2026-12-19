@@ -16,8 +16,9 @@ extern "C" {
 // Live mode: RNNoise runs alongside the signal only to decide how far to turn
 //   down each of its 32 bands. Those gains are applied to the live signal through
 //   a short 128-point STFT (2.7 ms delay). The network's decisions arrive
-//   ~10-20 ms late, so a fast per-bin onset detector opens a band the moment
-//   energy jumps above its noise floor; the first syllable of a word isn't clipped.
+//   ~10-20 ms late, so a fast detector on 7 frequency regions opens them the moment
+//   a word starts (energy jumps in 3+ regions at once) and, once the network no
+//   longer hears a voice, closes regions that have fallen back to their noise floor.
 class NeuralCleaner
 {
 public:
@@ -57,7 +58,7 @@ public:
             c.dry.assign (studioLatency, 0.0f); c.tmpIn.assign (frame, 0.0f); c.tmpOut.assign (frame, 0.0f);
             c.bandG.assign ((size_t) nb, 1.0f);
             c.ring.fill (0.0f); c.ola.fill (0.0f); c.outQ.fill (0.0f);
-            c.ges.fill (0.0f); c.gnf.fill (0.0f); c.ghold.fill (0.0f); c.g.fill (1.0f);
+            c.ges.fill (0.0f); c.gnf.fill (0.0f); c.ghold.fill (0.0f); c.gcap.fill (1.0f); c.g.fill (1.0f);
         }
         pos = dpos = 0; spos = 0; rpos = 0;
         return true;
@@ -112,7 +113,7 @@ public:
                 {
                     auto& c = chans[(size_t) ch];
                     for (int k = 0; k < frame; ++k) c.tmpIn[(size_t) k] = c.in[(size_t) k] * 32768.0f;
-                    vad = rnnoise_process_frame (c.st, c.tmpOut.data(), c.tmpIn.data());
+                    vad = c.vad = rnnoise_process_frame (c.st, c.tmpOut.data(), c.tmpIn.data());
                     for (int k = 0; k < frame; ++k) c.out[(size_t) k] = c.tmpOut[(size_t) k] / 32768.0f;
                     rnnoise_get_gains (c.st, c.bandG.data());
                     bandsToBins (c);
@@ -126,7 +127,7 @@ public:
                 {
                     auto& c = chans[(size_t) ch];
                     for (int k = 0; k < frame; ++k) c.tmpIn[(size_t) k] = c.in[(size_t) ((pos + k) % frame)] * 32768.0f;
-                    rnnoise_process_frame (c.extra[(size_t) j], c.tmpOut.data(), c.tmpIn.data());
+                    c.vad = rnnoise_process_frame (c.extra[(size_t) j], c.tmpOut.data(), c.tmpIn.data());
                     rnnoise_get_gains (c.extra[(size_t) j], c.bandG.data());
                     bandsToBins (c);
                 }
@@ -145,7 +146,8 @@ private:
         std::array<float, N> ring {}, outQ {};
         std::array<float, 2 * N> ola {};
         std::array<float, nBins> target {}, g {};
-        std::array<float, 8> ges {}, gnf {}, ghold {};
+        std::array<float, 8> ges {}, gnf {}, ghold {}, gcap {};
+        float vad = 0.0f;
     };
 
     // RNNoise band gains -> one target gain per STFT bin (averaged over the bin's width)
@@ -177,7 +179,11 @@ private:
         fft->performRealOnlyForwardTransform (work.data(), true);
 
         // tuned with Tests/CleanTest.cpp (speech + noise at 0-20 dB SNR)
-        constexpr float floorG = 0.02f, release = 0.92f, holdDecay = 0.965f, onThr = 8.0f, nfUp = 0.003f, esA = 0.5f; // per 0.67 ms hop
+        // tuned with Tests/CleanTest.cpp (speech + noise at 0-20 dB SNR); per 0.67 ms hop
+        constexpr float floorG = 0.001f;             // up to 60 dB of reduction in silence
+        constexpr float release = 0.85f;             // close time ~4 ms
+        constexpr float holdDecay = 0.965f, onThr = 8.0f, nfUp = 0.003f, esA = 0.5f;
+        constexpr float capLo = 3.0f, capHi = 9.0f, capMin = 0.05f, capVad = 0.5f;
         constexpr int minLit = 3;
         // onset detector on groups of bins (less noise flicker than single bins)
         for (int gi = 0; gi < numGroups; ++gi)
@@ -191,6 +197,9 @@ private:
             nf += (es < nf ? 0.3f : nfUp) * (es - nf);                       // noise floor: falls fast, rises slowly
             const float snrDb = 10.0f * std::log10 (es / (nf + 1e-12f));
             gOn[(size_t) gi] = juce::jlimit (0.0f, 1.0f, (snrDb - onThr) / 6.0f);
+            // fast close: once the network stops hearing a voice, a region sitting at its noise floor
+            // is closed right away instead of waiting for the network's (10-20 ms late) gains
+            c.gcap[(size_t) gi] = juce::jlimit (capMin, 1.0f, (snrDb - capLo) / (capHi - capLo));
         }
         // speech starts across several regions at once; noise flickers in one at a time
         int lit = 0; for (int gi = 0; gi < numGroups; ++gi) lit += gOn[(size_t) gi] > 0.0f;
@@ -199,7 +208,9 @@ private:
         for (int k = 0; k < nBins; ++k)
         {
             const float re = work[(size_t) (2 * k)], im = work[(size_t) (2 * k + 1)];
-            const float tg = juce::jmax (floorG, juce::jmax (c.target[(size_t) k], c.ghold[(size_t) binGroup[(size_t) k]]));
+            const int gi = binGroup[(size_t) k];
+            const float net = c.vad < capVad ? juce::jmin (c.target[(size_t) k], c.gcap[(size_t) gi]) : c.target[(size_t) k];
+            const float tg = juce::jmax (floorG, juce::jmax (net, c.ghold[(size_t) gi]));
             auto& g = c.g[(size_t) k];
             g = tg > g ? tg : tg + (g - tg) * release;                       // open instantly, close smoothly
             const float a = 1.0f - mix * (1.0f - g);

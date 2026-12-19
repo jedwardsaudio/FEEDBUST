@@ -9,24 +9,26 @@ A live-sound feedback suppressor plugin (AUv3 for iPad, AU/VST3 for Mac, VST3 fo
 | Stage | How | Latency |
 |---|---|---|
 | **Feedback suppression** (always on) | Checks its own output about 94 times a second for narrow peaks that stand far above their neighbours, keep ringing, and aren't part of a harmonic series, so held vocal notes are mostly left alone. Each gets a deep, narrow notch (Q 30, down to −36 dB). A ring that keeps getting louder is caught 3× faster. It has 24 notches, and idle ones release after 4 s. | **0 ms** |
-| **AI Clean: Live** (default) | RNNoise, a small recurrent neural network, runs *beside* the signal and decides how far to turn down each of 32 bands. Four staggered copies give a fresh decision every 2.5 ms. The gains are applied to the live signal through a 128-point STFT. A fast detector opens all affected bands the moment a word starts across several regions at once, so first syllables aren't clipped while the network catches up. | **2.7 ms** |
+| **AI Clean: Live** (default) | RNNoise, a small recurrent neural network, runs *beside* the signal and decides how far to turn down each of 32 bands. Four staggered copies give a fresh decision every 2.5 ms. The gains are applied to the live signal through a 128-point STFT, down to −60 dB. A fast detector on 7 frequency regions **opens** them the instant a word starts, so first syllables aren't clipped. Once the network stops hearing a voice, it also **closes** regions that have fallen back to their noise floor, so noise tails after words are cut without waiting for the network. | **2.7 ms** |
 | **AI Clean: Studio** | RNNoise's own output: the strongest cleaning, with 10 ms each of frame buffering, window overlap and lookahead. | **30 ms** |
 
 AI Clean needs a 48 kHz session. Use **Live** for wedges and in-ears. Use **Studio** for streaming, recording, or FOH speech where 30 ms doesn't matter.
 
 ### AI Clean test (`Tests/CleanTest.cpp`, `clean-test.txt`)
-Spoken sentences (espeak-ng) plus fan noise, low rumble and 120 Hz hum:
+Spoken sentences (espeak-ng) plus fan noise, low rumble and 120 Hz hum. "Noise removed" is the level drop in the gaps between words. "Speech quality" is the clean-speech-to-error ratio, so higher means less damage to the voice:
 
-| Input SNR | Mode | Delay | Noise removed | Speech quality gain | Word starts kept |
-|---|---|---|---|---|---|
-| 0 dB | Studio | 30 ms | 40.3 dB | +9.0 dB | −3.4 dB |
-| 0 dB | **Live** | **2.7 ms** | 22.0 dB | +5.4 dB | −3.1 dB |
-| 5 dB | Studio | 30 ms | 36.6 dB | +6.8 dB | −2.5 dB |
-| 5 dB | **Live** | **2.7 ms** | 22.0 dB | +4.1 dB | −2.8 dB |
-| 20 dB | Studio | 30 ms | 18.2 dB | −2.3 dB | −0.9 dB |
-| 20 dB | **Live** | **2.7 ms** | 15.2 dB | +1.6 dB | −0.3 dB |
+| Input SNR | Mode | Delay | Noise removed | Deep silence | Speech quality | Word starts kept |
+|---|---|---|---|---|---|---|
+| 0 dB | Studio | 30 ms | 37.5 dB | 83 dB | 9.1 dB | −2.6 dB |
+| 0 dB | **Live** | **2.7 ms** | 33.6 dB | 60 dB | 5.7 dB | −6.0 dB |
+| 5 dB | Studio | 30 ms | 32.3 dB | 83 dB | 12.0 dB | −2.0 dB |
+| 5 dB | **Live** | **2.7 ms** | 32.1 dB | 60 dB | 9.4 dB | −3.3 dB |
+| 10 dB | Studio | 30 ms | 26.4 dB | 81 dB | 14.5 dB | −1.3 dB |
+| 10 dB | **Live** | **2.7 ms** | 27.1 dB | 60 dB | 13.4 dB | −1.5 dB |
+| 20 dB | Studio | 30 ms | 18.6 dB | 74 dB | 17.8 dB | −0.8 dB |
+| 20 dB | **Live** | **2.7 ms** | 17.5 dB | 60 dB | 21.7 dB | −0.4 dB |
 
-Live removes less noise than Studio, but it keeps word starts just as well and is 11× faster. On a close-miked vocal (about 20 dB SNR) it alters the voice *less* than Studio does. CPU: about 7% of one core per mic channel for Live and 1.5% for Studio, measured on a cloud x86 server (`Tests/CpuTest.cpp`). Run it on a **mono** channel to halve that.
+Between words, Live now removes about as much noise as Studio, and more at 10 dB. On a close-miked vocal (20 dB) it alters the voice less than Studio. Studio is still better on very noisy sources (0 dB) and in total silence. CPU: about 7% of one core per mic channel for Live and 1.6% for Studio on a cloud x86 server (`Tests/CpuTest.cpp`). Run it on a **mono** channel to halve that.
 
 ## Controls
 

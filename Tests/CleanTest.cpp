@@ -50,7 +50,8 @@ int main (int argc, char** argv)
     juce::AudioFormatManager fm; fm.registerBasicFormats();
 
     // load + resample speech to 48 kHz, 0.6 s gaps
-    std::vector<float> clean ((size_t) (0.6 * 48000), 0.0f);
+    const size_t leadIn = 2 * 48000;
+    std::vector<float> clean (leadIn + (size_t) (0.6 * 48000), 0.0f);
     for (int a = 2; a < argc; ++a)
     {
         std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (juce::File (argv[a])));
@@ -87,6 +88,18 @@ int main (int argc, char** argv)
     // speech activity (from the clean track) and word onsets
     std::vector<char> active (clean.size(), 0);
     { float env = 0; for (size_t i = 0; i < clean.size(); ++i) { env = std::max (std::abs (clean[i]), env * 0.9995f); active[i] = env > 0.01f; } }
+    std::vector<char> deep (clean.size(), 0);
+    {
+        const size_t W = (size_t) (0.25 * 48000); size_t lastA = 0; bool any = false;
+        std::vector<size_t> nextA (clean.size(), SIZE_MAX); size_t nx = SIZE_MAX;
+        for (size_t i = clean.size(); i-- > 0;) { if (active[i]) nx = i; nextA[i] = nx; }
+        for (size_t i = 0; i < clean.size(); ++i)
+        {
+            if (active[i]) { lastA = i; any = true; }
+            const bool farPrev = ! any || i - lastA > W, farNext = nextA[i] == SIZE_MAX || nextA[i] - i > W;
+            deep[i] = ! active[i] && farPrev && farNext;
+        }
+    }
     std::vector<size_t> onsets; size_t lastActive = 0; bool was = false;
     for (size_t i = 0; i < clean.size(); ++i)
     {
@@ -96,24 +109,26 @@ int main (int argc, char** argv)
     }
 
     writeWav (outDir.getChildFile ("1-input-noisy.wav"), in);
+    writeWav (outDir.getChildFile ("0-clean.wav"), clean);
     std::printf ("Speech + noise at %.0f dB SNR, %.1f s, %zu word onsets\n\n", snrIn, clean.size() / 48000.0, onsets.size());
     std::printf ("%-8s %8s %14s %16s %18s\n", "mode", "delay", "noise removed", "speech quality", "word starts kept");
     for (auto m : { Mode::studio, Mode::live })
     {
         auto out = run (in, m);
         const int d = measureDelay (clean, out);
-        double nIn = 0, nOut = 0, sig = 0, err = 0, onC = 0, onO = 0;
-        for (size_t i = 0; i + (size_t) d < out.size(); ++i)
+        double nIn = 0, nOut = 0, sig = 0, err = 0, onC = 0, onO = 0, dIn = 0, dOut = 0;
+        for (size_t i = leadIn; i + (size_t) d < out.size(); ++i)
         {
             const float o = out[i + (size_t) d];
             if (! active[i]) { nIn += in[i] * in[i]; nOut += o * o; }
+            if (deep[i]) { dIn += in[i] * in[i]; dOut += o * o; }
             sig += clean[i] * clean[i]; err += (o - clean[i]) * (o - clean[i]);
         }
         for (auto s : onsets) for (size_t i = s; i < s + 1440 && i + (size_t) d < out.size(); ++i)
         { onC += clean[i] * clean[i]; const float o = out[i + (size_t) d]; onO += o * o; }
         double sdrIn = 0; { double e2 = 0; for (size_t i = 0; i < in.size(); ++i) e2 += noise[i] * noise[i]; sdrIn = 10 * std::log10 (sig / e2); }
-        std::printf ("%-8s %5.1f ms %11.1f dB %9.1f dB (+%.1f) %14.1f dB\n", m == Mode::live ? "Live" : "Studio", d / 48.0,
-                     10 * std::log10 (nIn / nOut), 10 * std::log10 (sig / err), 10 * std::log10 (sig / err) - sdrIn, 10 * std::log10 (onO / onC));
+        std::printf ("%-8s %5.1f ms %11.1f dB %9.1f dB (+%.1f) %14.1f dB   [deep silence %.1f dB]\n", m == Mode::live ? "Live" : "Studio", d / 48.0,
+                     10 * std::log10 (nIn / nOut), 10 * std::log10 (sig / err), 10 * std::log10 (sig / err) - sdrIn, 10 * std::log10 (onO / onC), 10 * std::log10 (dIn / dOut));
         writeWav (outDir.getChildFile (m == Mode::live ? "3-ai-clean-live.wav" : "2-ai-clean-studio.wav"), out);
     }
     std::printf ("\nnoise removed: level drop in the gaps between words. speech quality: clean-speech-to-error ratio (input %.1f dB).\n"
