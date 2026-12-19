@@ -11,7 +11,7 @@
 class FeedbackSuppressor
 {
 public:
-    static constexpr int numNotches = 12;
+    static constexpr int numNotches = 24;
     static constexpr int fftOrder = 12, fftSize = 1 << fftOrder, numBins = fftSize / 2;
 
     struct Biquad
@@ -157,7 +157,11 @@ private:
 
             const int key = juce::jlimit (0, maxBuckets - 1, (int) std::lround (std::log2 ((double) pk.bin) * 48.0));
             seen[(size_t) key] = true;
-            if (++counts[(size_t) key] < need) continue;
+            // a ring that is getting louder is feedback taking off: catch it 3x faster
+            const bool growing = pk.db > lastDb[(size_t) key] + 0.3f;
+            lastDb[(size_t) key] = pk.db;
+            counts[(size_t) key] += growing && ! harm ? 3 : 1;
+            if (counts[(size_t) key] < need) continue;
             counts[(size_t) key] = 0;
             const double f = pk.f;
 
@@ -175,7 +179,7 @@ private:
             nt->gainDb = juce::jmax (maxCut, nt->gainDb);
             nt->age = 0;
         }
-        for (int k = 0; k < maxBuckets; ++k) if (! seen[(size_t) k]) counts[(size_t) k] = 0;
+        for (int k = 0; k < maxBuckets; ++k) if (! seen[(size_t) k]) { counts[(size_t) k] = 0; lastDb[(size_t) k] = -200.0f; }
 
         const double dt = hopMs / 1000.0;
         for (int k = 0; k < numNotches; ++k)
@@ -209,4 +213,5 @@ private:
     std::array<Biquad, numNotches> coeffs {};
     std::vector<std::array<State, numNotches>> states;
     std::array<int, maxBuckets> counts {};
+    std::array<float, maxBuckets> lastDb {};
 };

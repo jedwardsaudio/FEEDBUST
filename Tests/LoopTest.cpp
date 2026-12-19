@@ -1,7 +1,7 @@
 // Offline closed-loop test: a synthetic voice goes through the suppressor into a
 // simulated speaker -> room -> mic path that feeds back. Measures how much more
 // loop gain the system tolerates before it howls, with Strength at 0% vs 100%.
-#include "FeedbackSuppressor.h"
+#include "FeedbackChain.h"
 #include "NeuralCleaner.h"
 #include <cstdio>
 #include <random>
@@ -14,6 +14,7 @@ static inline float run (const BQ& c, ST& s, float x)
     const float y = c.b0 * x + s.z1; s.z1 = c.b1 * x - c.a1 * y + s.z2; s.z2 = c.b2 * x - c.a2 * y; return y;
 }
 
+static bool noiseSource = false;
 struct Voice
 {
     std::mt19937 rng { 7 };
@@ -21,6 +22,7 @@ struct Voice
     BQ f1, f2; ST s1, s2;
     float next()
     {
+        if (noiseSource) return std::normal_distribution<float> (0.0f, 0.05f) (rng);
         if (--left <= 0)
         {
             std::uniform_real_distribution<double> u (0, 1);
@@ -39,12 +41,16 @@ struct Voice
     }
 };
 
+struct Cfg { const char* name; float strength; bool cancel, shift; float mu = 0.02f, shiftHz = 4.0f; };
+static double moveAmt = 24.0, moveHz = 0.3;
+
 // returns output RMS relative to the open-loop voice RMS over the last 4 s, in dB
-static double simulate (double loopDb, float strength, int* caughtOut = nullptr, bool verbose = false)
+// moving: the mic drifts (path delay swings +-0.5 ms, 0.3 Hz) so the canceller must keep tracking
+static double simulate (double loopDb, const Cfg& cfg, bool moving, int* caughtOut = nullptr, double seconds = 16)
 {
-    FeedbackSuppressor fb; fb.prepare (fs, 1); fb.setStrength (strength);
+    FeedbackChain chain; chain.prepare (fs, 1); chain.shiftHz = cfg.shiftHz; chain.afc.setStepSize (cfg.mu); chain.configure (cfg.strength, cfg.cancel, cfg.shift, false);
     Voice v;
-    const int D = 657, block = 64, total = (int) (12 * fs);
+    const int block = 64, total = (int) (seconds * fs);
     std::vector<float> hist (total + block, 0.0f);
     BQ room[4]; ST rs[4] {};
     const double modes[4][2] = { { 392, 9 }, { 1187, 11 }, { 2640, 9 }, { 3890, 7 } };
@@ -59,7 +65,9 @@ static double simulate (double loopDb, float strength, int* caughtOut = nullptr,
         for (int i = 0; i < block; ++i)
         {
             const int t = n + i;
-            float r = t >= D ? hist[(size_t) (t - D)] : 0.0f;
+            const double D = 657.0 + (moving ? moveAmt * std::sin (2 * M_PI * moveHz * t / fs) : 0.0);
+            const double rp = t - D; const int r0 = (int) std::floor (rp); const float fr = (float) (rp - r0);
+            float r = r0 >= 1 ? hist[(size_t) r0] * (1 - fr) + hist[(size_t) r0 + 1] * fr : 0.0f;
             for (int k = 0; k < 4; ++k) r = run (room[k], rs[k], r);
             hp = hpa * (hp + r - hpx); hpx = r;            // high-pass
             lp = (1 - lpa) * hp + lpa * lp;                // low-pass
@@ -68,44 +76,65 @@ static double simulate (double loopDb, float strength, int* caughtOut = nullptr,
             buf.setSample (0, i, vs + fbk);
             if (t > total - 4 * fs) eVoice += (double) vs * vs;
         }
-        fb.process (buf, false);
+        for (int done = 0; done < block;)
+        {
+            const int m = chain.chunkSize (block - done);
+            chain.process (buf, done, m, false);
+            chain.pushReference (buf, done, m);
+            done += m;
+        }
         for (int i = 0; i < block; ++i)
         {
             hist[(size_t) (n + i)] = buf.getSample (0, i);
             if (n + i > total - 4 * fs) eOut += (double) buf.getSample (0, i) * buf.getSample (0, i);
         }
     }
-    if (caughtOut) *caughtOut = fb.caught.load();
-    const double r = 10 * std::log10 (eOut / eVoice);
-    if (verbose) std::printf ("  loop %+5.1f dB  strength %3.0f%%  out/voice %+6.1f dB  notches set %d\n", loopDb, strength * 100, r, fb.caught.load());
-    return r;
+    if (caughtOut) *caughtOut = chain.notches.caught.load();
+    return 10 * std::log10 (eOut / eVoice);
 }
 
-static double maxStable (float strength)
+static double maxStable (const Cfg& c, bool moving)
 {
     double best = -99;
-    for (double db = -12; db <= 24; db += 0.5)
+    for (double db = -12; db <= 30; db += 1.0)
     {
-        if (simulate (db, strength) < 6.0) best = db; // out within 6 dB of the dry voice = no howl
+        if (simulate (db, c, moving) < 6.0) best = db; // output within 6 dB of the dry voice = no howl
         else break;
     }
     return best;
 }
 
-int main()
+static void explore()
 {
+    Cfg cs[] = { {"afc mu.05",0,true,false,0.05f}, {"afc mu.1",0,true,false,0.1f}, {"afc mu.3",0,true,false,0.3f}, {"afc mu.6",0,true,false,0.6f},
+                 {"notch+afc mu.1",1,true,false,0.1f}, {"notch+afc mu.3",1,true,false,0.3f} };
+    noiseSource = juce::SystemStats::getEnvironmentVariable ("FB_NOISE", "0") == "1";
+    for (auto& c : cs) { moveAmt = 12; moveHz = 0.2; const double a = maxStable (c, false), b = maxStable (c, true), v = simulate (-40, c, false);
+        std::printf ("%-22s still %+3.0f  moving %+3.0f  voice %+5.1f dB\n", c.name, a, b, v); std::fflush (stdout); }
+}
+
+int main (int argc, char** argv)
+{
+    if (argc > 1 && juce::String (argv[1]) == "explore") { explore(); return 0; }
+    const Cfg cfgs[] = { { "Off", 0.0f, false, false },
+                         { "Notches only (v1 setting)", 1.0f, false, false },
+                         { "Notches + shift", 1.0f, false, true },
+                         { "Canceller + shift", 0.0f, true, true },
+                         { "All: canceller + notches + shift", 1.0f, true, true } };
+    std::printf ("Max stable loop gain (higher = more gain before feedback):\n");
+    std::printf ("%-34s %12s %12s\n", "", "mic still", "mic moving");
+    double off[2] {};
+    for (auto& c : cfgs)
+    {
+        const double a = maxStable (c, false), b = maxStable (c, true);
+        if (&c == &cfgs[0]) { off[0] = a; off[1] = b; }
+        std::printf ("%-34s %+6.0f dB (+%2.0f) %+6.0f dB (+%2.0f)\n", c.name, a, a - off[0], b, b - off[1]);
+    }
     int caught = 0;
-    std::printf ("Closed-loop examples:\n");
-    simulate (2, 0.0f, nullptr, true);
-    simulate (2, 1.0f, nullptr, true);
-    simulate (8, 1.0f, nullptr, true);
-
-    const double a = maxStable (0.0f), b = maxStable (0.5f), c = maxStable (1.0f);
-    std::printf ("\nMax stable loop gain:  off %+.1f dB | 50%% %+.1f dB | 100%% %+.1f dB\n", a, b, c);
-    std::printf ("Extra gain before feedback at 100%%: %.1f dB\n", c - a);
-
-    simulate (-20, 1.0f, &caught);
-    std::printf ("\nNo feedback present, 12 s of voice at 100%%: %d notches placed (want ~0)\n", caught);
+    simulate (-20, cfgs[4], false, &caught, 12);
+    std::printf ("\nNo feedback present, 12 s of voice, all stages on: %d notches placed (want ~0)\n", caught);
+    const double clean = simulate (-40, cfgs[4], false);
+    std::printf ("Voice level through the chain with no feedback: %+.1f dB (want ~0)\n", clean);
 
     // neural stage latency check by cross-correlation
     NeuralCleaner nc; nc.prepare (fs, 1);
