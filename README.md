@@ -8,7 +8,7 @@ A live-sound feedback suppressor plugin (AUv3 for iPad, AU/VST3 for Mac, VST3 fo
 
 | Stage | How | Latency |
 |---|---|---|
-| **Feedback suppression** (always on) | Checks its own output about 94 times a second for narrow peaks that stand far above their neighbours, keep ringing, and aren't part of a harmonic series, so held vocal notes are mostly left alone. Each gets a deep, narrow notch (Q 30, down to −36 dB). It has 12 notches, and idle ones release after 4 s. | **0 ms** |
+| **Feedback suppression** (always on) | Checks its own output about 94 times a second for narrow peaks that stand far above their neighbours, keep ringing, and aren't part of a harmonic series, so held vocal notes are mostly left alone. Each gets a deep, narrow notch (Q 30, down to −36 dB). A ring that keeps getting louder is caught 3× faster. It has 24 notches, and idle ones release after 4 s. | **0 ms** |
 | **AI Clean: Live** (default) | RNNoise, a small recurrent neural network, runs *beside* the signal and decides how far to turn down each of 32 bands. Four staggered copies give a fresh decision every 2.5 ms. The gains are applied to the live signal through a 128-point STFT. A fast detector opens all affected bands the moment a word starts across several regions at once, so first syllables aren't clipped while the network catches up. | **2.7 ms** |
 | **AI Clean: Studio** | RNNoise's own output: the strongest cleaning, with 10 ms each of frame buffering, window overlap and lookahead. | **30 ms** |
 
@@ -36,15 +36,21 @@ Live removes less noise than Studio, but it keeps word starts just as well and i
 - **AI Clean**, **Live 2.7 ms / Studio 30 ms**, **Bypass** and **Clear notches** buttons.
 - Drag up/down, arrow keys when focused, double-tap/double-click to reset.
 
-## Test results (`Tests/LoopTest.cpp`, simulated closed loop)
+## Feedback test (`Tests/LoopTest.cpp`, `loop-test.txt`)
 
-A synthetic voice runs through the plugin into a simulated speaker → room (4 resonant modes) → mic path:
+A synthetic voice runs through the plugin into a simulated speaker → room (4 resonant modes) → mic loop. The test raises the loop gain until it howls, averaged over 3 voice takes:
 
-- About **+6 dB more gain before feedback** at 100% Strength (the theoretical ceiling for this simulated room is about +11 dB).
-- With no feedback present, 12 s of voice causes a few brief false notches.
-- Results are in `loop-test.txt`; CI re-runs them on every push.
+| | Mic still | Mic moving ~10 cm/s |
+|---|---|---|
+| Strength 50% | +3.7 dB | +3.0 dB |
+| **Strength 100%** | **+10.7 dB** | **+9.7 dB** |
+| v1 (12 notches, no growth detection) | +7.7 dB | +5.3 dB |
 
-These numbers come from a simulation. Real rooms will differ, so ring out your system as usual and use this as a safety net.
+That's extra gain before feedback compared with the plugin off. With the mic still it's at the ceiling for notching in this room (about 11 dB, the height of its resonances). Beyond that the whole spectrum feeds back at once, and no notch filter can fix that.
+
+Known cost: the test voice is unnaturally steady in pitch, and with no feedback present it gets about 8 brief false notches in 12 s (−2.8 dB of level, recovered within a few seconds). Real voices move in pitch more, so expect fewer. These are simulated numbers, so ring out your system as usual and use this as a safety net.
+
+**Experimental:** the `experimental-afc` branch has an adaptive feedback canceller with a frequency shifter. It isn't in the plugin: in the simulation it was inconsistent with voice input and a moving mic, and it cost 2–3 dB of voice.
 
 ## Getting it on an iPad
 

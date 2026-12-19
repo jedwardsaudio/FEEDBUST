@@ -11,7 +11,7 @@
 class FeedbackSuppressor
 {
 public:
-    static constexpr int numNotches = 12;
+    static constexpr int numNotches = 24;
     static constexpr int fftOrder = 12, fftSize = 1 << fftOrder, numBins = fftSize / 2;
 
     struct Biquad
@@ -56,6 +56,10 @@ public:
 
     void setStrength (float s) { strength = juce::jlimit (0.0f, 1.0f, s); }
     void requestClear() { clearRequested = true; }
+
+    // tuning (defaults chosen with Tests/LoopTest.cpp)
+    int activeNotches = numNotches; // how many of the notch slots may be used
+    int growthMode = 2;             // hops a ring must keep getting louder before it's caught 3x faster (0 = off)
 
     // In-place processing. All channels get the same notches; detection runs on the mono sum.
     void process (juce::AudioBuffer<float>& buf, bool bypassed)
@@ -157,7 +161,12 @@ private:
 
             const int key = juce::jlimit (0, maxBuckets - 1, (int) std::lround (std::log2 ((double) pk.bin) * 48.0));
             seen[(size_t) key] = true;
-            if (++counts[(size_t) key] < need) continue;
+            // a ring that is getting louder is feedback taking off: catch it 3x faster
+            const bool growing = pk.db > lastDb[(size_t) key] + 0.3f;
+            lastDb[(size_t) key] = pk.db;
+            growRun[(size_t) key] = growing ? growRun[(size_t) key] + 1 : 0;
+            counts[(size_t) key] += (growthMode > 0 && ! harm && growRun[(size_t) key] >= growthMode) ? 3 : 1;
+            if (counts[(size_t) key] < need) continue;
             counts[(size_t) key] = 0;
             const double f = pk.f;
 
@@ -167,15 +176,15 @@ private:
             if (nt == nullptr)
             {
                 // use a free slot, else retire the notch that has been idle longest
-                for (auto& x : notches) if (x.gainDb >= -0.05) { nt = &x; break; }
-                if (nt == nullptr) { nt = &notches[0]; for (auto& x : notches) if (x.age > nt->age) nt = &x; }
+                for (int q = 0; q < activeNotches; ++q) if (notches[(size_t) q].gainDb >= -0.05) { nt = &notches[(size_t) q]; break; }
+                if (nt == nullptr) { nt = &notches[0]; for (int q = 0; q < activeNotches; ++q) if (notches[(size_t) q].age > nt->age) nt = &notches[(size_t) q]; }
                 nt->freq = f; nt->gainDb = -3.0 + 0.5 * maxCut; ++caught;
             }
             else nt->gainDb -= 6.0;
             nt->gainDb = juce::jmax (maxCut, nt->gainDb);
             nt->age = 0;
         }
-        for (int k = 0; k < maxBuckets; ++k) if (! seen[(size_t) k]) counts[(size_t) k] = 0;
+        for (int k = 0; k < maxBuckets; ++k) if (! seen[(size_t) k]) { counts[(size_t) k] = 0; lastDb[(size_t) k] = -200.0f; growRun[(size_t) k] = 0; }
 
         const double dt = hopMs / 1000.0;
         for (int k = 0; k < numNotches; ++k)
@@ -209,4 +218,6 @@ private:
     std::array<Biquad, numNotches> coeffs {};
     std::vector<std::array<State, numNotches>> states;
     std::array<int, maxBuckets> counts {};
+    std::array<float, maxBuckets> lastDb {};
+    std::array<int, maxBuckets> growRun {};
 };
