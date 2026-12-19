@@ -17,9 +17,9 @@ public:
     struct Biquad
     {
         float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
-        void setPeak (double fs, double f, double q, double dB)
+        void setPeak (double rate, double f, double q, double dB)
         {
-            const double A = std::pow (10.0, dB / 40.0), w = 2.0 * juce::MathConstants<double>::pi * f / fs;
+            const double A = std::pow (10.0, dB / 40.0), w = 2.0 * juce::MathConstants<double>::pi * f / rate;
             const double al = std::sin (w) / (2.0 * q), c = std::cos (w), a0 = 1.0 + al / A;
             b0 = float ((1.0 + al * A) / a0); b1 = float (-2.0 * c / a0); b2 = float ((1.0 - al * A) / a0);
             a1 = b1; a2 = float ((1.0 - al / A) / a0);

@@ -47,7 +47,7 @@ juce_add_plugin(FeedBust
   BACKGROUND_AUDIO_ENABLED TRUE
   REQUIRES_FULL_SCREEN FALSE
   IPHONE_SCREEN_ORIENTATIONS UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-  IPAD_SCREEN_ORIENTATIONS UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait
+  IPAD_SCREEN_ORIENTATIONS UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown
   COPY_PLUGIN_AFTER_BUILD FALSE)
 
 target_sources(FeedBust PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
