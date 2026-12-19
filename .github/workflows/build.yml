@@ -67,7 +67,7 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          cmake -B build-win -G "Visual Studio 17 2022" -A x64
+          cmake -B build-win -A x64
           cmake --build build-win --config Release --target FeedBust_VST3 FeedBust_Standalone
       - uses: actions/upload-artifact@v4
         with:
