@@ -160,11 +160,15 @@ void FeedBustEditor::timerCallback()
     const auto& s = proc.suppressor;
     int active = 0;
     { const SpinLock::ScopedLockType l (s.uiLock); for (float g : s.uiGain) active += g < -0.5f; }
-    String t = String (active) + (active == 1 ? " notch" : " notches") + " active  ·  " + String (s.caught.load()) + " rings caught";
+    String t = String (active) + (active == 1 ? " notch" : " notches") + String (CharPointer_UTF8 (" active  \xc2\xb7  ")) + String (s.caught.load()) + " rings caught";
     const bool studio = modeBtn.getToggleState();
-    modeBtn.setButtonText (studio ? "Studio 30 ms" : "Live 2.7 ms");
+    const auto& nc = proc.cleaner;
+    auto ms = [&] (NeuralCleaner::Mode m) { return String (1000.0 * nc.latencyFor (m) / nc.getSampleRate(), 1) + " ms"; };
+    modeBtn.setButtonText (studio ? "Studio " + ms (NeuralCleaner::Mode::studio) : "Live " + ms (NeuralCleaner::Mode::live));
     modeBtn.setEnabled (aiBtn.getToggleState());
-    if (aiBtn.getToggleState()) t << (proc.aiAvailable ? (studio ? "  ·  AI clean +30 ms" : "  ·  AI clean +2.7 ms") : "  ·  AI clean needs 48 kHz");
+    if (aiBtn.getToggleState())
+        t << String (CharPointer_UTF8 ("  \xc2\xb7  AI clean "))
+          << (proc.aiAvailable ? "+" + ms (studio ? NeuralCleaner::Mode::studio : NeuralCleaner::Mode::live) : String ("needs 16-192 kHz"));
     status.setText (t, dontSendNotification);
     const bool ring = s.ringing.load();
     howl.setText (ring ? "Ringing!" : "No feedback", dontSendNotification);

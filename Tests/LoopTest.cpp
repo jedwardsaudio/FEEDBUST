@@ -145,6 +145,6 @@ int main (int argc, char** argv)
         double s = 0; for (int i = (int) fs; i < N - 2000; ++i) s += (double) in.getSample (0, i) * out.getSample (0, i + lag);
         if (s > bestC) { bestC = s; bestLag = lag; }
     }
-    std::printf ("Neural stage (Studio) measured delay: %d samples (%.1f ms), declared %d\n", bestLag, bestLag / 48.0, NeuralCleaner::studioLatency);
+    std::printf ("Neural stage (Studio) measured delay: %d samples (%.1f ms), declared %d\n", bestLag, bestLag / 48.0, NeuralCleaner::nativeStudioLatency);
     return 0;
 }

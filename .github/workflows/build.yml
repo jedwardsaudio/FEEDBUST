@@ -23,6 +23,7 @@ jobs:
           espeak-ng -v en-us -s 150 -w s1.wav "Check one two. Welcome everybody, thanks for coming out tonight. Please find your seats, the show starts in five minutes. Testing, testing, can the back row hear me? Okay, let's get started."
           espeak-ng -v en-gb+f3 -s 165 -w s2.wav "Good evening. Sound check for the lead vocal. Sibilance, plosives, the quick brown fox jumps over the lazy dog. Pop the hood, pick the peach, sit still, see the sea."
           ./build/CleanTest_artefacts/Release/CleanTest clean-audio s1.wav s2.wav | tee clean-test.txt
+          FB_RATE=44100 ./build/CleanTest_artefacts/Release/CleanTest clean-audio-44k s1.wav s2.wav | tee -a clean-test.txt
           ./build/CpuTest_artefacts/Release/CpuTest | tee -a clean-test.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -31,6 +32,7 @@ jobs:
             loop-test.txt
             clean-test.txt
             clean-audio/
+            clean-audio-44k/
 
   ipad:
     name: iPad app + AUv3 (unsigned .ipa)

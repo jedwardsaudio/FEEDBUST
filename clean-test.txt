@@ -1,8 +1,20 @@
-Speech + noise at 5 dB SNR, 30.6 s, 19 word onsets
+Speech + noise at 5 dB SNR, 30.6 s, 19 word onsets, 48.0 kHz
 
 mode        delay  noise removed   speech quality   word starts kept
+  [Studio: declared 1440 samples, wet measured 1440, dry measured 1440]
 Studio    30.0 ms        32.3 dB      12.0 dB (+7.0)           -2.0 dB   [deep silence 82.8 dB]
-Live       2.7 ms        32.1 dB       9.4 dB (+4.4)           -3.3 dB   [deep silence 60.0 dB]
+  [Live: declared 128 samples, wet measured 128, dry measured 128]
+Live       2.7 ms        32.2 dB       9.4 dB (+4.4)           -3.3 dB   [deep silence 60.0 dB]
+
+noise removed: level drop in the gaps between words. speech quality: clean-speech-to-error ratio (input 5.0 dB).
+word starts kept: output vs clean energy in each word's first 30 ms (0 dB = fully kept).
+Speech + noise at 5 dB SNR, 30.6 s, 19 word onsets, 44.1 kHz
+
+mode        delay  noise removed   speech quality   word starts kept
+  [Studio: declared 1358 samples, wet measured 1358, dry measured 1358]
+Studio    30.8 ms        32.2 dB      12.0 dB (+7.0)           -1.8 dB   [deep silence 89.3 dB]
+  [Live: declared 128 samples, wet measured 128, dry measured 128]
+Live       2.9 ms        30.8 dB       9.3 dB (+4.3)           -2.9 dB   [deep silence 60.0 dB]
 
 noise removed: level drop in the gaps between words. speech quality: clean-speech-to-error ratio (input 5.0 dB).
 word starts kept: output vs clean energy in each word's first 30 ms (0 dB = fully kept).

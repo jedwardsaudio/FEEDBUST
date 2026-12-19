@@ -12,7 +12,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout FeedBustProcessor::layout()
              std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output", NormalisableRange<float> (-24, 12, 0.1f), 0.0f, db),
              std::make_unique<AudioParameterBool>  (ParameterID { "bypass", 1 }, "Bypass", false),
              std::make_unique<AudioParameterBool>  (ParameterID { "studio", 1 }, "AI Studio mode", false,
-                 AudioParameterBoolAttributes().withStringFromValueFunction ([] (bool b, int) { return b ? String ("Studio (30 ms)") : String ("Live (2.7 ms)"); })) };
+                 AudioParameterBoolAttributes().withStringFromValueFunction ([] (bool b, int) { return b ? String ("Studio (30 ms)") : String ("Live (3 ms)"); })) };
 }
 
 FeedBustProcessor::FeedBustProcessor()

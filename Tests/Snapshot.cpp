@@ -1,12 +1,14 @@
 // Feeds a feedback-like signal through the processor, then renders the editor to PNG.
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <cstdlib>
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     FeedBustProcessor p;
-    p.setPlayConfigDetails (2, 2, 48000, 256);
-    p.prepareToPlay (48000, 256);
+    const double sr = std::getenv ("FB_RATE") ? std::atof (std::getenv ("FB_RATE")) : 48000.0;
+    p.setPlayConfigDetails (2, 2, sr, 256);
+    p.prepareToPlay (sr, 256);
     p.apvts.getParameter ("ai")->setValueNotifyingHost (1.0f);
     juce::AudioBuffer<float> b (2, 256); juce::MidiBuffer m; juce::Random r;
     double ph[3] {};
@@ -16,7 +18,7 @@ int main (int argc, char** argv)
         for (int i = 0; i < 256; ++i)
         {
             float x = (r.nextFloat() - 0.5f) * 0.02f;
-            for (int k = 0; k < 3; ++k) { ph[k] += fr[k] / 48000.0; x += 0.2f * (float) std::sin (6.283185 * ph[k]); }
+            for (int k = 0; k < 3; ++k) { ph[k] += fr[k] / sr; x += 0.2f * (float) std::sin (6.283185 * ph[k]); }
             b.setSample (0, i, x); b.setSample (1, i, x);
         }
         p.processBlock (b, m);
