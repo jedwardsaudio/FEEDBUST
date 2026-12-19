@@ -1,0 +1,4 @@
+build*/
+external/JUCE/
+*.ipa
+.DS_Store

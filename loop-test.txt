@@ -1,0 +1,10 @@
+Closed-loop examples:
+  loop  +2.0 dB  strength   0%  out/voice  +26.1 dB  notches set 0
+  loop  +2.0 dB  strength 100%  out/voice  +19.9 dB  notches set 66
+  loop  +8.0 dB  strength 100%  out/voice  +22.2 dB  notches set 54
+
+Max stable loop gain:  off -10.5 dB | 50% -4.0 dB | 100% -4.5 dB
+Extra gain before feedback at 100%: 6.0 dB
+
+No feedback present, 12 s of voice at 100%: 8 notches placed (want ~0)
+Neural stage measured delay: 1440 samples (30.0 ms), declared 1440
