@@ -1,5 +1,5 @@
 // Keeps FeedBust working with no internet (venues often have none). Bump VERSION on each release.
-const VERSION = 'feedbust-1';
+const VERSION = 'feedbust-2';
 const FILES = ['./', 'index.html', 'worklet.js', 'feedbust.wasm', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));

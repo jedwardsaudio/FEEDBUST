@@ -45,7 +45,7 @@ canvas{display:block;width:100%;height:100%}
 .lab{font-weight:800;font-size:16px}
 .val{font-weight:700;font-size:14px;color:var(--soft)}
 .small{font-size:13px;color:var(--dim);margin:12px 2px 0}
-.gate{position:fixed;inset:0;background:#1a0c13f2;display:flex;align-items:center;justify-content:center;padding:24px;z-index:5}
+.gate{position:fixed;inset:0;overflow:auto;background:#1a0c13f2;display:flex;align-items:center;justify-content:center;padding:24px;z-index:5}
 .gate[hidden]{display:none}
 .card{max-width:520px;background:var(--box);border:1px solid #ffffff20;border-radius:22px;padding:24px;box-shadow:0 30px 80px #000a}
 .card h1{margin:0 0 6px;font-size:34px;font-weight:800}
@@ -57,7 +57,42 @@ canvas{display:block;width:100%;height:100%}
 .row label{font-size:14px;color:var(--dim)}
 select{font:inherit;font-size:15px;min-height:44px;border-radius:12px;background:#ffffff10;color:var(--ink);border:1px solid #ffffff30;padding:0 10px;max-width:100%}
 .lat{font-size:14px;color:var(--soft)}
-@media(max-width:620px){.knobs{grid-template-columns:1fr 1fr}.k.big{grid-column:1/-1;order:-1}}
+@media(max-width:620px){
+  main{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+  .unit{padding:12px;border-radius:18px}
+  .top{margin-bottom:10px}
+  .btns{display:grid;grid-template-columns:auto auto 1fr 1fr 1fr;gap:6px;width:100%}
+  .btns button{font-size:13px;padding:0 6px;min-height:40px;white-space:nowrap}
+  .long{display:none}
+  .status{font-size:12px;right:10px;line-height:1.35}
+  .howl{font-size:12px;padding:3px 8px;top:auto;bottom:24px;left:10px;right:auto}
+  .howl:not(.on){display:none}
+  .screen{height:clamp(150px,24vh,220px)}
+  .knobs{grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px}
+  .k.big{grid-column:1/-1;order:-1}
+  .k.big .knob{max-width:240px}
+  .knob{max-width:104px}
+  .small{display:none}
+  .row select{flex:1}
+}
+@media(max-width:370px){.ms{display:none}.btns button{font-size:12px}}
+/* phones held sideways: everything on one screen, no scrolling */
+@media(max-height:500px) and (orientation:landscape){
+  main{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  .unit{padding:10px 12px;border-radius:16px}
+  .top{margin-bottom:6px}
+  .brand{font-size:20px}
+  button,select{min-height:36px;font-size:13px}
+  .btns button{padding:0 10px}
+  .screen{height:30vh;min-height:96px}
+  .knobs{margin-top:4px;gap:8px}
+  .knob{height:24vh;width:auto;max-width:none}
+  .k.big .knob{max-width:none}
+  .lab{font-size:13px;line-height:1.2}.val{font-size:12px;line-height:1.2}
+  .row{margin-top:4px}
+  .small{display:none}
+  .meter{height:44px}
+}
 </style>
 </head>
 <body>
@@ -65,7 +100,8 @@ select{font:inherit;font-size:15px;min-height:44px;border-radius:12px;background
   <div class="card">
     <h1>Feed<span>Bust</span></h1>
     <p>Feedback suppressor plus AI noise cleaning, running right here in the browser. It's the same engine as the plugin.</p>
-    <p><b>Before you start:</b> plug in your audio interface, or use headphones. With the iPad's own mic and speaker it will ring at you, which is a good test but loud. Start with your PA or monitor fader down.</p>
+    <p><b>Before you start:</b> plug in your audio interface, or use headphones. With the iPhone or iPad's own mic and speaker it will ring at you, which is a good test but loud. Start with your PA or monitor fader down.</p>
+    <p>To install it: tap Share, then <b>Add to Home Screen</b>. It then opens full screen and works offline.</p>
     <button class="go" id="start">Start</button>
     <p class="err" id="err" hidden></p>
   </div>
@@ -80,7 +116,7 @@ select{font:inherit;font-size:15px;min-height:44px;border-radius:12px;background
       <button id="mode" aria-pressed="false">Live</button>
       <button id="bypass" aria-pressed="false">Bypass</button>
       <button id="mute" class="warn" aria-pressed="false">Mute</button>
-      <button id="clear">Clear notches</button>
+      <button id="clear">Clear<span class="long"> notches</span></button>
     </div>
   </div>
   <div class="screen">
@@ -96,7 +132,7 @@ select{font:inherit;font-size:15px;min-height:44px;border-radius:12px;background
   </div>
   <div class="row">
     <label for="dev">Input</label><select id="dev"></select>
-    <button id="measure">Measure latency</button>
+    <button id="measure">Measure<span class="long"> latency</span></button>
     <span class="lat" id="lat"></span>
   </div>
   <p class="small">Drag knobs up or down, or use the arrow keys. Double-tap a knob to reset it. Settings are saved on this device. To install: Share, then Add to Home Screen.</p>
@@ -167,7 +203,7 @@ function drawButtons() {
   for (const [id, key] of Object.entries(toggles)) $(id).setAttribute('aria-pressed', st[key] ? 'true' : 'false');
   $('ai').disabled = !aiAvail;
   $('mode').disabled = !st.ai || !aiAvail;
-  $('mode').textContent = st.studio ? 'Studio 30 ms' : `Live ${(128 / rate * 1000).toFixed(1)} ms`;
+  $('mode').innerHTML = st.studio ? 'Studio<span class="ms"> 30 ms</span>' : `Live<span class="ms"> ${(128 / rate * 1000).toFixed(1)} ms</span>`;
 }
 for (const [id, key] of Object.entries(toggles))
   $(id).addEventListener('click', () => { st[key] = st[key] ? 0 : 1; drawButtons(); send(); save(); });

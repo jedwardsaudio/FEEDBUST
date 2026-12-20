@@ -58,7 +58,7 @@ Known cost: the test voice is unnaturally steady in pitch, and with no feedback 
 
 ## Web app (no computer or Apple account needed)
 
-`Web/site` is FeedBust as a web app: the same C++ engine (notches and AI Clean) compiled to WebAssembly and run in the browser's audio thread. Open it in Safari on the iPad, tap Share, then **Add to Home Screen**. It then opens full screen like an app and works offline.
+`Web/site` is FeedBust as a web app: the same C++ engine (notches and AI Clean) compiled to WebAssembly and run in the browser's audio thread. Open it in Safari on an iPhone or iPad, tap Share, then **Add to Home Screen**. It then opens full screen like an app and works offline.
 
 - It needs to be served over HTTPS (any static host, such as GitHub Pages, Netlify or Cloudflare Pages). Microphone access doesn't work from a plain file.
 - The mic is opened with Safari's echo cancellation, noise suppression and auto gain turned **off**.
